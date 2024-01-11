@@ -1,0 +1,459 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>gophplib: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/portone-io/gophplib/parse_str.go (98.0%)</option>
+				
+				<option value="file1">github.com/portone-io/gophplib/urldecode.go (100.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package gophplib
+
+import (
+        "bytes"
+        "strconv"
+        "strings"
+)
+
+// ParseStr is a ported function that works exactly the same as PHP's parse_str
+// function. For more information, see the [official PHP documentation].
+//
+// All keys of the returned map are either string or int. Type of all values of
+// the returned map (RetVal) are either string or "map[string | int]RetVal".
+//
+// Reference:
+//   - https://www.php.net/manual/en/function.parse-str.php
+//   - https://github.com/php/php-src/blob/php-5.6.40/main/php_variables.c#L450-L496
+//   - https://github.com/php/php-src/blob/php-8.3.0/main/php_variables.c#L523-L568
+//
+// [official PHP documentation]: https://www.php.net/manual/en/function.parse-str.php
+func ParseStr(input string) map[any]any <span class="cov8" title="1">{
+        ret := newPhpArray()
+
+        // Split input with '&amp;'
+        pairs := strings.Split(input, "&amp;")
+
+        for _, pair := range pairs </span><span class="cov8" title="1">{
+                // Skip empty pair
+                if pair == "" </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+
+                // Cut pair with '='
+                <span class="cov8" title="1">key, value, _ := strings.Cut(pair, "=")
+                registerVariableSafe(Urldecode(key), Urldecode(value), ret)</span>
+        }
+
+        <span class="cov8" title="1">return ret.intoMap()</span>
+}
+
+// registerVariableSafe is a ported function that works exactly the same as
+// PHP's php_register_variable_safe function.
+//
+// Reference:
+//   - https://github.com/php/php-src/blob/php-5.6.40/main/php_variables.c#L59-L233
+//   - https://github.com/php/php-src/blob/php-8.3.0/main/php_variables.c#L90-L314
+func registerVariableSafe(key, value string, track *phpSymtable) <span class="cov8" title="1">{
+        // NOTE: key is "var_name", value is "val", track is "track_vars_array" in
+        // below PHP verion's function signature.
+        //
+        // PHPAPI void php_register_variable_ex(const char *var_name, zval *val, zval *track_vars_array)
+
+        // ignore leading spaces in the variable name
+        key = strings.TrimLeft(key, " ")
+
+        // Prepare variable name
+        // NOTE: key_new is "var" and "var_orig" in the original PHP codes.
+        key_new := []byte(key)
+
+        // ensure that we don't have spaces or dots in the variable name (not binary safe)
+        is_array := false
+        index_slice := []byte(nil) // index_slice is "ip" in the original PHP codes.
+        for i, c := range key_new </span><span class="cov8" title="1">{
+                if c == ' ' || c == '.' </span><span class="cov8" title="1">{
+                        key_new[i] = '_'
+                }</span> else<span class="cov8" title="1"> if c == '[' </span><span class="cov8" title="1">{
+                        is_array = true
+                        key_new, index_slice = key_new[:i], key_new[i:]
+                        break</span>
+                }
+        }
+
+        // empty variable name, or variable name with a space in it
+        <span class="cov8" title="1">if len(key_new) == 0 </span><span class="cov8" title="1">{
+                return
+        }</span>
+
+        <span class="cov8" title="1">index := key_new
+
+        if is_array </span><span class="cov8" title="1">{
+                // We do not perform max nesting level check here
+                idx := 0 // idx is offset of "ip" pointer in the original PHP codes.
+                for </span><span class="cov8" title="1">{
+                        idx++
+                        idx_s := idx // idx_next is "index_s" in the original PHP codes.
+                        if isAsciiWhitespace(index_slice[idx]) </span><span class="cov8" title="1">{
+                                idx++
+                        }</span>
+                        <span class="cov8" title="1">if index_slice[idx] == ']' </span><span class="cov8" title="1">{
+                                idx_s = -1
+                        }</span> else<span class="cov8" title="1"> {
+                                ret := bytes.IndexByte(index_slice[idx:], ']')
+                                if ret == -1 </span><span class="cov8" title="1">{
+                                        // not an index; un-terminate the var name
+                                        index_slice[idx_s-1] = '_'
+
+                                        // NOTE: concat of `index` and `index_slice[idx_s-1:]` only
+                                        // occurs when idx_s == 1.
+                                        if index != nil &amp;&amp; idx_s == 1 </span><span class="cov8" title="1">{
+                                                index = append(index, index_slice...)
+                                        }</span>
+
+                                        <span class="cov8" title="1">goto plain_var</span>
+                                }
+                                <span class="cov8" title="1">idx += ret</span>
+                        }
+
+                        <span class="cov8" title="1">var subdict *phpSymtable
+                        if index == nil </span><span class="cov8" title="1">{
+                                subdict = newPhpArray()
+                                track.setNext(subdict)
+                        }</span> else<span class="cov8" title="1"> {
+                                value, ok := track.get(index)
+                                if !ok </span><span class="cov8" title="1">{
+                                        subdict = newPhpArray()
+                                        track.set(index, subdict)
+                                }</span> else<span class="cov8" title="1"> {
+                                        // References for origianl PHP codes of here:
+                                        //   - https://www.phpinternalsbook.com/php7/zvals/memory_management.html
+                                        //   - https://www.phpinternalsbook.com/php7/zvals/basic_structure.html
+                                        underlying, ok := value.(*phpSymtable)
+                                        if !ok </span><span class="cov0" title="0">{
+                                                subdict = newPhpArray()
+                                                track.set(index, subdict)
+                                        }</span> else<span class="cov8" title="1"> {
+                                                subdict = underlying
+                                        }</span>
+                                }
+                        }
+                        <span class="cov8" title="1">track = subdict
+                        if idx_s != -1 </span><span class="cov8" title="1">{
+                                index = index_slice[idx_s:idx]
+                        }</span> else<span class="cov8" title="1"> {
+                                index = nil
+                        }</span>
+
+                        <span class="cov8" title="1">idx++
+                        if idx &lt; len(index_slice) &amp;&amp; index_slice[idx] == '[' </span>{<span class="cov8" title="1">
+                                // Do nothing
+                        }</span> else<span class="cov8" title="1"> {
+                                goto plain_var</span>
+                        }
+                }
+        }
+plain_var:
+        <span class="cov8" title="1">if index == nil </span><span class="cov8" title="1">{
+                track.setNext(value)
+        }</span> else<span class="cov8" title="1"> {
+                track.set(index, value)
+        }</span>
+}
+
+// phpSymtable is a map[any]any which behaves like PHP's array. It maintains
+// internal next (i.e. nNextFreeElement of PHP) state and it automatically
+// converts numeric string keys to integer keys.
+type phpSymtable struct {
+        next int
+        // Key is either string or int.
+        // Value is either string or *phpSymtable.
+        d map[any]any
+}
+
+func newPhpArray() *phpSymtable <span class="cov8" title="1">{
+        return &amp;phpSymtable{
+                next: 0,
+                d:    make(map[any]any),
+        }
+}</span>
+
+// It returns a map[any]any whose keys are either string or int, and whose
+// values (RetVal) are either string or "map[string | int]RetVal".
+func (p *phpSymtable) intoMap() map[any]any <span class="cov8" title="1">{
+        ret := make(map[any]any)
+        for k, v := range p.d </span><span class="cov8" title="1">{
+                if sub, ok := v.(*phpSymtable); ok </span><span class="cov8" title="1">{
+                        ret[k] = sub.intoMap()
+                }</span> else<span class="cov8" title="1"> {
+                        ret[k] = v
+                }</span>
+        }
+        <span class="cov8" title="1">return ret</span>
+}
+
+func (p *phpSymtable) get(key []byte) (any, bool) <span class="cov8" title="1">{
+        k := phpNumericOrString(key)
+        v, ok := p.d[k]
+        return v, ok
+}</span>
+
+func (p *phpSymtable) set(key []byte, value any) <span class="cov8" title="1">{
+        k := phpNumericOrString(key)
+        if numeric, ok := k.(int); ok </span><span class="cov8" title="1">{
+                p.next = maxInt(p.next, numeric+1)
+        }</span>
+        <span class="cov8" title="1">p.d[k] = value</span>
+}
+
+func (p *phpSymtable) setNext(value any) <span class="cov8" title="1">{
+        p.d[p.next] = value
+        p.next++
+}</span>
+
+func maxInt(a, b int) int <span class="cov8" title="1">{
+        if a &gt; b </span><span class="cov8" title="1">{
+                return a
+        }</span>
+        <span class="cov8" title="1">return b</span>
+}
+
+func phpNumericOrString(input []byte) any <span class="cov8" title="1">{
+        str := string(input)
+        if !zendHandleNumericStr(str) </span><span class="cov8" title="1">{
+                return str
+        }</span>
+        <span class="cov8" title="1">num, err := strconv.Atoi(str)
+        // Check if it overflows
+        if err != nil </span><span class="cov8" title="1">{
+                return str
+        }</span>
+        <span class="cov8" title="1">return num</span>
+}
+
+// zendHandleNumericStr is a ported function that works exactly the same as
+// PHP's _zend_handle_numeric_str function.
+//
+// It returns true if the input string meets all of the following conditions:
+//   - It is an signed integer string without leading zeros. (positive sign is
+//     not allowed, only negative sign is allowed)
+//   - It is not a negative zero.
+//
+// It behaves same with regexp.MustCompile(`^-?[1-9][0-9]*$|^0$`).MatchString
+//
+// References:
+//   - https://github.com/php/php-src/blob/php-8.3.0/Zend/zend_hash.h#L388-L404
+//   - https://github.com/php/php-src/blob/php-8.3.0/Zend/zend_hash.c#L3262-L3299
+func zendHandleNumericStr(s string) bool <span class="cov8" title="1">{
+        // Handle few cases first to make further checks simpler
+        switch s </span>{
+        case "0":<span class="cov8" title="1">
+                return true</span>
+        case "", "-":<span class="cov8" title="1">
+                return false</span>
+        }
+
+        // Check for negative sign
+        <span class="cov8" title="1">begin := 0
+        if s[0] == '-' </span><span class="cov8" title="1">{
+                begin = 1
+        }</span>
+
+        // Ensure the first character isn't '0'
+        <span class="cov8" title="1">if s[begin] == '0' </span><span class="cov8" title="1">{
+                return false
+        }</span>
+
+        // Check that all characters are digits
+        <span class="cov8" title="1">for _, ch := range s[begin:] </span><span class="cov8" title="1">{
+                if ch &lt; '0' || ch &gt; '9' </span><span class="cov8" title="1">{
+                        return false
+                }</span>
+        }
+
+        <span class="cov8" title="1">return true</span>
+}
+
+// isAsciiWhitespace is an ASCII-only version of C's isspace.
+//
+// References:
+//   - https://en.cppreference.com/w/c/string/byte/isspace
+func isAsciiWhitespace(c byte) bool <span class="cov8" title="1">{
+        return c == ' ' || c == '\f' || c == '\n' || c == '\r' || c == '\t' || c == '\v'
+}</span>
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package gophplib
+
+import (
+        "strings"
+)
+
+// Urldecode is a ported function that works exactly the same as PHP's urldecode
+// function. For more information, see the [official PHP documentation].
+//
+// Unlike net/url's QueryUnescape function, this function *never* fails. Instead
+// of returning an error, it leaves invalid percent encoded sequences as is.
+// And contrary to its name, it does not follow percent encoding specification
+// of RFC 3986 since it decodes '+' to ' '. This is done to be compatible with
+// PHP's urldecode function.
+//
+// References:
+//   - https://www.php.net/manual/en/function.urldecode.php
+//   - https://github.com/php/php-src/blob/php-5.6.40/ext/standard/url.c#L513-L561
+//   - https://github.com/php/php-src/blob/php-8.3.0/ext/standard/url.c#L578-L618
+//
+// [official PHP documentation]: https://www.php.net/manual/en/function.urldecode.php
+func Urldecode(input string) string <span class="cov8" title="1">{
+        buf := []byte(input)
+        length := len(buf)
+
+        j := 0
+        for i := 0; i &lt; length; i, j = i+1, j+1 </span><span class="cov8" title="1">{
+                if buf[i] == '+' </span><span class="cov8" title="1">{
+                        buf[j] = ' '
+                }</span> else<span class="cov8" title="1"> if buf[i] == '%' &amp;&amp; i+2 &lt; length &amp;&amp; isxdigit(buf[i+1]) &amp;&amp; isxdigit(buf[i+2]) </span><span class="cov8" title="1">{
+                        buf[j] = htoi(buf[i+1], buf[i+2])
+                        i += 2
+                }</span> else<span class="cov8" title="1"> {
+                        buf[j] = buf[i]
+                }</span>
+        }
+
+        <span class="cov8" title="1">return strings.ToValidUTF8(string(buf[:j]), "�")</span>
+}
+
+// isxdigit is a ported function that works exactly the same as C's isxdigit
+// function.
+//
+// References:
+//   - https://en.cppreference.com/w/c/string/byte/isxdigit
+func isxdigit(c byte) bool <span class="cov8" title="1">{
+        return '0' &lt;= c &amp;&amp; c &lt;= '9' || 'a' &lt;= c &amp;&amp; c &lt;= 'f' || 'A' &lt;= c &amp;&amp; c &lt;= 'F'
+}</span>
+
+// htoi is a ported function that works exactly the same as PHP's php_htoi
+// function. It returns the byte value of the hexadecimal number represented by
+// the two bytes hi and lo.
+//
+// It expects both hi and lo to be valid hexadecimal digits. (ex: '0'-'9',
+// 'a'-'f', 'A'-'F') Otherwise, the result is undefined.
+//
+// References:
+//   - https://github.com/php/php-src/blob/php-8.3.0/ext/standard/url.c#L426-L444
+//   - https://github.com/php/php-src/blob/php-5.6.40/ext/standard/url.c#L407-L426
+func htoi(hi, lo byte) byte <span class="cov8" title="1">{
+        if 'A' &lt;= hi &amp;&amp; hi &lt;= 'Z' </span><span class="cov8" title="1">{
+                hi += 'a' - 'A'
+        }</span>
+        <span class="cov8" title="1">if '0' &lt;= hi &amp;&amp; hi &lt;= '9' </span><span class="cov8" title="1">{
+                hi -= '0'
+        }</span> else<span class="cov8" title="1"> {
+                hi -= 'a' - 10
+        }</span>
+
+        <span class="cov8" title="1">if 'A' &lt;= lo &amp;&amp; lo &lt;= 'Z' </span><span class="cov8" title="1">{
+                lo += 'a' - 'A'
+        }</span>
+        <span class="cov8" title="1">if '0' &lt;= lo &amp;&amp; lo &lt;= '9' </span><span class="cov8" title="1">{
+                lo -= '0'
+        }</span> else<span class="cov8" title="1"> {
+                lo -= 'a' - 10
+        }</span>
+
+        <span class="cov8" title="1">return hi*16 + lo</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
