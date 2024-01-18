@@ -55,11 +55,15 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/portone-io/gophplib/parse_str.go (100.0%)</option>
+				<option value="file0">github.com/portone-io/gophplib/ord.go (100.0%)</option>
 				
-				<option value="file1">github.com/portone-io/gophplib/trim.go (100.0%)</option>
+				<option value="file1">github.com/portone-io/gophplib/parse_str.go (100.0%)</option>
 				
-				<option value="file2">github.com/portone-io/gophplib/urldecode.go (100.0%)</option>
+				<option value="file2">github.com/portone-io/gophplib/trim.go (100.0%)</option>
+				
+				<option value="file3">github.com/portone-io/gophplib/urldecode.go (100.0%)</option>
+				
+				<option value="file4">github.com/portone-io/gophplib/zend_parse_arg_impl.go (100.0%)</option>
 				
 				</select>
 			</div>
@@ -74,6 +78,46 @@
 		<div id="content">
 		
 		<pre class="file" id="file0" style="display: none">package gophplib
+
+import (
+        "fmt"
+        "reflect"
+)
+
+// Ord is a ported functions that works exactly the same as PHP 5.6's ord function.
+// In PHP 5.6, when the ord() function is used with a data type other
+// than a string, it automatically converts the given variable into a string
+// before processing it. To achieve the same behavior in Go,
+// this function converts an argument to string using the zendParseArgAsString() function.
+// For more information, see the [official PHP documentation].
+//
+// Reference :
+//   - https://github.com/php/php-src/blob/php-5.6.40/ext/standard/string.c#L2666-L2676
+//
+// Test Cases:
+//   - https://github.com/php/php-src/blob/php-5.6.40/ext/standard/tests/strings/ord_basic.phpt
+//   - https://github.com/php/php-src/blob/php-5.6.40/ext/standard/tests/strings/ord_error.phpt
+//   - https://github.com/php/php-src/blob/php-5.6.40/ext/standard/tests/strings/ord_variation1.phpt
+//
+// [official PHP documentation]: https://www.php.net/manual/en/function.ord.php
+func Ord(character any) (byte, error) <span class="cov8" title="1">{
+        // Convert a character to string
+        characterString, err := zendParseArgAsString(character)
+        if err != nil </span><span class="cov8" title="1">{
+                return 0, fmt.Errorf("unsupported type : %s", reflect.TypeOf(character))
+        }</span>
+
+        // Check if the characterString is not empty
+        <span class="cov8" title="1">if len(characterString) &gt; 0 </span><span class="cov8" title="1">{
+                // Return the first byte of input argument's string representation
+                return []byte(characterString)[0], nil
+        }</span>
+        // Return for empty strings
+        <span class="cov8" title="1">return 0, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package gophplib
 
 import (
         "bytes"
@@ -347,16 +391,12 @@ func isAsciiWhitespace(c byte) bool <span class="cov8" title="1">{
 }</span>
 </pre>
 		
-		<pre class="file" id="file1" style="display: none">package gophplib
+		<pre class="file" id="file2" style="display: none">package gophplib
 
 import (
         "fmt"
         "strings"
 )
-
-type toStringAble interface {
-        toString() string
-}
 
 // Trim is a ported function that works exactly the same as PHP 5.6's trim
 // function. For more information, see the [official PHP documentation].
@@ -427,7 +467,7 @@ func Trim(value any) any <span class="cov8" title="1">{
 }
 </pre>
 		
-		<pre class="file" id="file2" style="display: none">package gophplib
+		<pre class="file" id="file3" style="display: none">package gophplib
 
 import (
         "strings"
@@ -506,6 +546,83 @@ func htoi(hi, lo byte) byte <span class="cov8" title="1">{
         }</span>
 
         <span class="cov8" title="1">return hi*16 + lo</span>
+}
+</pre>
+		
+		<pre class="file" id="file4" style="display: none">package gophplib
+
+import (
+        "fmt"
+        "math"
+        "reflect"
+)
+
+type toStringAble interface {
+        toString() string
+}
+
+// floatToString converts a float64 to a string based on the PHP 5.6 rules.
+//   - Allows up to a maximum of 14 digits, including both integer and decimal places.
+//   - Remove trailing zeros from the fractional part
+//     ex) 123.4000 → "123.4"
+//   - Keep the values as is if the last digit is not 0.
+//     ex) 123.45 → "123.45"
+//   - If the integer part exceeds 14 digits, use exponential notation.
+//     ex) 123456789123456.40 → "1.2345678901234e+14"
+//   - If the total number of digits exceeds 14, truncate the decimal places.
+//     ex) 123.45678901234 → "123.4567890123"
+//
+// Reference :
+//   - https://github.com/php/php-src/blob/php-5.6.40/Zend/zend_operators.c#L627-L633
+func floatToString(value float64) string <span class="cov8" title="1">{
+        if math.IsNaN(value) </span><span class="cov8" title="1">{
+                return "NAN"
+        }</span>
+        <span class="cov8" title="1">if math.IsInf(value, 1) </span><span class="cov8" title="1">{
+                return "INF"
+        }</span>
+        <span class="cov8" title="1">if math.IsInf(value, -1) </span><span class="cov8" title="1">{
+                return "-INF"
+        }</span>
+        <span class="cov8" title="1">return fmt.Sprintf("%.*G", 14, value)</span>
+}
+
+// zendParseArgAsString attempts to replicate the behavior of the 'zend_parse_arg_impl' function
+// from PHP 5.6, specifically for the case where the 'spec' parameter is "s".
+// It handles conversion of different types to string in a way that aligns with PHP's type juggling rules.
+//
+// Reference :
+//   - https://github.com/php/php-src/blob/php-5.6.40/Zend/zend_API.c#L685-L713
+//   - https://github.com/php/php-src/blob/php-5.6.40/Zend/zend_API.c#L425-L470
+//   - https://github.com/php/php-src/blob/php-5.6.40/Zend/zend_operators.c#L593-L661
+//   - https://github.com/php/php-src/blob/php-5.6.40/Zend/zend_API.c#L261-L301
+func zendParseArgAsString(value any) (string, error) <span class="cov8" title="1">{
+        var str string
+
+        switch v := value.(type) </span>{
+        case string:<span class="cov8" title="1">
+                str = v</span>
+        case int, int64:<span class="cov8" title="1">
+                str = fmt.Sprintf("%v", v)</span>
+        case float64:<span class="cov8" title="1">
+                str = floatToString(v)</span>
+        case bool:<span class="cov8" title="1">
+                // return "1" for true and an empty string("") for false
+                if v </span><span class="cov8" title="1">{
+                        str = "1"
+                }</span> else<span class="cov8" title="1"> {
+                        str = ""
+                }</span>
+        case nil:<span class="cov8" title="1">
+                // TODO: handle check_null
+                str = ""</span>
+        case toStringAble:<span class="cov8" title="1">
+                // For types implementing toString(), get the value of toString()
+                str = v.toString()</span>
+        default:<span class="cov8" title="1">
+                return "", fmt.Errorf("unsupported type : %s", reflect.TypeOf(v))</span>
+        }
+        <span class="cov8" title="1">return str, nil</span>
 }
 </pre>
 		
