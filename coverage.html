@@ -99,6 +99,10 @@ import (
 // For more detailed information about the EncodeToString function in the package encoding/base64,
 // see the [encoding/base64's EncodeToString documentation]
 //
+// This function returns error if given argument is not one of following:
+// string, int, int64, float64, bool, nil, and any type which does not implement
+// interface { toString() string }.
+//
 // PHP references:
 //   - base64_encode definition:
 //     https://github.com/php/php-src/blob/php-5.6.40/ext/standard/base64.c#L224-L241
@@ -148,6 +152,10 @@ import (
 // before processing it. To achieve the same behavior in Go,
 // this function converts an argument to string using the zendParseArgAsString() function.
 // For more information, see the [official PHP documentation].
+//
+// This function returns error if given argument is not one of following:
+// string, int, int64, float64, bool, nil, and any type which does not implement
+// interface { toString() string }.
 //
 // Reference :
 //   - https://github.com/php/php-src/blob/php-5.6.40/ext/standard/string.c#L2666-L2676
@@ -466,6 +474,10 @@ import (
 // converts the requested data types into strings and then utilize the trim
 // function from the package strings. For more detailed information about the
 // trim function in the package strings, see the [strings's trim documentation]
+//
+// This function returns error if given argument is not one of following:
+// string, int, int64, float64, bool, nil, and any type which does not implement
+// interface { toString() string }.
 //
 // NOTE: This function does not support the second parameter of original parse_str yet.
 // It only strips the default characters (" \n\r\t\v\x00")
