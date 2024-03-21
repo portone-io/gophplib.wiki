@@ -57,17 +57,21 @@
 				
 				<option value="file0">github.com/portone-io/gophplib/base64_encode.go (100.0%)</option>
 				
-				<option value="file1">github.com/portone-io/gophplib/ord.go (100.0%)</option>
+				<option value="file1">github.com/portone-io/gophplib/implode.go (100.0%)</option>
 				
-				<option value="file2">github.com/portone-io/gophplib/parse_str.go (100.0%)</option>
+				<option value="file2">github.com/portone-io/gophplib/ord.go (100.0%)</option>
 				
-				<option value="file3">github.com/portone-io/gophplib/strlen.go (100.0%)</option>
+				<option value="file3">github.com/portone-io/gophplib/parse_str.go (100.0%)</option>
 				
-				<option value="file4">github.com/portone-io/gophplib/trim.go (100.0%)</option>
+				<option value="file4">github.com/portone-io/gophplib/strlen.go (100.0%)</option>
 				
-				<option value="file5">github.com/portone-io/gophplib/urldecode.go (100.0%)</option>
+				<option value="file5">github.com/portone-io/gophplib/trim.go (100.0%)</option>
 				
-				<option value="file6">github.com/portone-io/gophplib/zend_parse_arg_impl.go (100.0%)</option>
+				<option value="file6">github.com/portone-io/gophplib/urldecode.go (100.0%)</option>
+				
+				<option value="file7">github.com/portone-io/gophplib/zend_api.go (100.0%)</option>
+				
+				<option value="file8">github.com/portone-io/gophplib/zend_operator.go (100.0%)</option>
 				
 				</select>
 			</div>
@@ -146,6 +150,161 @@ func Base64Encode(value any) (string, error) <span class="cov8" title="1">{
 import (
         "fmt"
         "reflect"
+        "strings"
+
+        "github.com/elliotchance/orderedmap/v2"
+)
+
+// Implode replicates the behavior of PHP 5.6's implode function in GO.
+// This function concatenates the elements of an array into a single string using a specified separator.
+// For more information, see the [official PHP documentation].
+//
+// The function supports flexible argument patterns to accommodate various use cases.
+//   - arg1: Can be either a string (used as the separator) or an array of elements to be joined.
+//   - options: Optional. When provided, the first element is used as arg2.
+//     If arg1 is a string, arg2 serves as the array of elements to be joined.
+//     If arg1 is an array, arg2 serves as the separator.
+//
+// Behavior:
+//
+// 1. If only arg1 is provided:
+//   - If arg1 is an array, the function joins the elements using an empty string as the default separator.
+//   - If arg1 is not an array, the function returns an error.
+//
+// 2. If both arg1 and arg2 are provided:
+//   - If arg1 is an array, arg2 is converted to string and used as the separator.
+//   - If arg1 is not an array and arg2 is an array, arg1 is converted to a string
+//     and used as the separator, with arg2 being the array to implode.
+//   - If neither arg1 nor arg2 is an array, the function returns an error.
+//
+// Non-string elements within the array are converted to strings using a ConvertToString function
+// before joining.
+// Due to language differences between PHP and Go, the implode function support OrderedMap type from the [orderedmap library],
+// ensuring ordered map functionality. When imploding map types, please utilize the OrderedMap type from the [orderedmap library]
+// to maintain element order. If you use map type, not OrderedMap type, the order of the results cannot be guaranteed.
+//
+// reference:
+//   - implode: https://github.com/php/php-src/blob/php-5.6.40/ext/standard/string.c#L1229-L1269
+//   - php_implode: https://github.com/php/php-src/blob/php-5.6.40/ext/standard/string.c#L1141-L1224
+//
+// Test cases:
+//   - https://github.com/php/php-src/blob/php-5.6.40/ext/standard/tests/strings/implode.phpt
+//   - https://github.com/php/php-src/blob/php-5.6.40/ext/standard/tests/strings/implode1.phpt
+//
+// [official PHP documentation]: https://www.php.net/manual/en/function.implode.php
+// [orderedmap library]: https://pkg.go.dev/github.com/elliotchance/orderedmap/v2
+func Implode(arg1 any, options ...any) (string, error) <span class="cov8" title="1">{
+        var delim string
+        var arr []any
+
+        // Check arg1 is one of array, slice, map, or ordered ap
+        isArg1CollectionType := isCollectionType(arg1)
+
+        // Check if options is not provided
+        if len(options) == 0 </span><span class="cov8" title="1">{
+                if !isArg1CollectionType </span><span class="cov8" title="1">{
+                        return "", fmt.Errorf("argument must be one of array, slice, or ordered map, but got %v", reflect.TypeOf(arg1))
+                }</span>
+                <span class="cov8" title="1">arr = aggregateValues(arg1)</span>
+        } else<span class="cov8" title="1"> {
+                arg2 := options[0]
+                // Check arg2 is one of array, slice, or ordered map
+                isArg2CollectionType := isCollectionType(arg2)
+
+                if isArg1CollectionType </span><span class="cov8" title="1">{
+                        delim, _ = ConvertToString(arg2)
+                        arr = aggregateValues(arg1)
+                }</span> else<span class="cov8" title="1"> if !isArg1CollectionType &amp;&amp; isArg2CollectionType </span><span class="cov8" title="1">{
+                        delim, _ = ConvertToString(arg1)
+                        arr = aggregateValues(arg2)
+                }</span> else<span class="cov8" title="1"> {
+                        return "", fmt.Errorf("invalid arguments passed, got %v, %v", reflect.TypeOf(arg1), reflect.TypeOf(arg2))
+                }</span>
+        }
+
+        // Join arr elements with a delim
+        <span class="cov8" title="1">var builder strings.Builder
+        if len(arr) == 0 </span><span class="cov8" title="1">{
+                return "", nil
+        }</span>
+        <span class="cov8" title="1">for i, item := range arr </span><span class="cov8" title="1">{
+                str, err := ConvertToString(item)
+
+                if err != nil </span><span class="cov8" title="1">{
+                        return "", fmt.Errorf("unsupported type in array : %v", reflect.TypeOf(item))
+                }</span> else<span class="cov8" title="1"> {
+                        builder.WriteString(str)
+                }</span>
+                <span class="cov8" title="1">if i &lt; len(arr)-1 </span><span class="cov8" title="1">{
+                        builder.WriteString(delim)
+                }</span>
+        }
+        <span class="cov8" title="1">return builder.String(), nil</span>
+}
+
+// isOrderedMap checks if the argument is an instance of ordered map
+func isOrderedMap(arg any) bool <span class="cov8" title="1">{
+        switch arg.(type) </span>{
+        case orderedmap.OrderedMap[any, any], *orderedmap.OrderedMap[any, any]:<span class="cov8" title="1">
+                return true</span>
+        default:<span class="cov8" title="1">
+                return false</span>
+        }
+}
+
+// isCollectionType checks if the argument is either an array, a slice, a map or ordered map
+func isCollectionType(arg any) bool <span class="cov8" title="1">{
+        if arg == nil </span><span class="cov8" title="1">{
+                return false
+        }</span>
+
+        <span class="cov8" title="1">argType := reflect.TypeOf(arg).Kind()
+        return isOrderedMap(arg) || argType == reflect.Slice || argType == reflect.Array || argType == reflect.Map</span>
+}
+
+// aggregateValues extracts the stored value from different types of source:
+// ordered map, map, slice and array. It gathers there values into an arr and returns it.
+func aggregateValues(source any) []any <span class="cov8" title="1">{
+        if isOrderedMap(source) </span><span class="cov8" title="1">{
+                var om *orderedmap.OrderedMap[any, any]
+
+                switch tmp := source.(type) </span>{
+                case orderedmap.OrderedMap[any, any]:<span class="cov8" title="1">
+                        // If source is an OrderedMap struct, use address of source
+                        om = &amp;tmp</span>
+                case *orderedmap.OrderedMap[any, any]:<span class="cov8" title="1">
+                        om = tmp</span>
+                }
+
+                <span class="cov8" title="1">arr := make([]any, 0, om.Len())
+                for el := om.Front(); el != nil; el = el.Next() </span><span class="cov8" title="1">{
+                        arr = append(arr, el.Value)
+                }</span>
+                <span class="cov8" title="1">return arr</span>
+        } else<span class="cov8" title="1"> {
+                v := reflect.ValueOf(source)
+                arr := make([]any, 0, v.Len())
+
+                switch v.Kind() </span>{
+                case reflect.Map:<span class="cov8" title="1">
+                        for _, value := range v.MapKeys() </span><span class="cov8" title="1">{
+                                arr = append(arr, v.MapIndex(value).Interface())
+                        }</span>
+                case reflect.Slice, reflect.Array:<span class="cov8" title="1">
+                        for i := 0; i &lt; v.Len(); i++ </span><span class="cov8" title="1">{
+                                arr = append(arr, v.Index(i).Interface())
+                        }</span>
+                }
+                <span class="cov8" title="1">return arr</span>
+        }
+}
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package gophplib
+
+import (
+        "fmt"
+        "reflect"
 )
 
 // Ord is a ported functions that works exactly the same as PHP 5.6's ord function.
@@ -185,7 +344,7 @@ func Ord(character any) (byte, error) <span class="cov8" title="1">{
 }
 </pre>
 		
-		<pre class="file" id="file2" style="display: none">package gophplib
+		<pre class="file" id="file3" style="display: none">package gophplib
 
 import (
         "bytes"
@@ -459,7 +618,7 @@ func isAsciiWhitespace(c byte) bool <span class="cov8" title="1">{
 }</span>
 </pre>
 		
-		<pre class="file" id="file3" style="display: none">package gophplib
+		<pre class="file" id="file4" style="display: none">package gophplib
 
 import (
         "fmt"
@@ -497,7 +656,7 @@ func Strlen(value any) (int, error) <span class="cov8" title="1">{
 }
 </pre>
 		
-		<pre class="file" id="file4" style="display: none">package gophplib
+		<pre class="file" id="file5" style="display: none">package gophplib
 
 import (
         "fmt"
@@ -552,7 +711,7 @@ func Trim(value any) (ret string, err error) <span class="cov8" title="1">{
 }
 </pre>
 		
-		<pre class="file" id="file5" style="display: none">package gophplib
+		<pre class="file" id="file6" style="display: none">package gophplib
 
 import (
         "strings"
@@ -634,47 +793,21 @@ func htoi(hi, lo byte) byte <span class="cov8" title="1">{
 }
 </pre>
 		
-		<pre class="file" id="file6" style="display: none">package gophplib
+		<pre class="file" id="file7" style="display: none">package gophplib
 
 import (
         "fmt"
-        "math"
         "reflect"
 )
 
-type toStringAble interface {
-        toString() string
-}
-
-// floatToString converts a float64 to a string based on the PHP 5.6 rules.
-//   - Allows up to a maximum of 14 digits, including both integer and decimal places.
-//   - Remove trailing zeros from the fractional part
-//     ex) 123.4000 → "123.4"
-//   - Keep the values as is if the last digit is not 0.
-//     ex) 123.45 → "123.45"
-//   - If the integer part exceeds 14 digits, use exponential notation.
-//     ex) 123456789123456.40 → "1.2345678901234e+14"
-//   - If the total number of digits exceeds 14, truncate the decimal places.
-//     ex) 123.45678901234 → "123.4567890123"
-//
-// Reference :
-//   - https://github.com/php/php-src/blob/php-5.6.40/Zend/zend_operators.c#L627-L633
-func floatToString(value float64) string <span class="cov8" title="1">{
-        if math.IsNaN(value) </span><span class="cov8" title="1">{
-                return "NAN"
-        }</span>
-        <span class="cov8" title="1">if math.IsInf(value, 1) </span><span class="cov8" title="1">{
-                return "INF"
-        }</span>
-        <span class="cov8" title="1">if math.IsInf(value, -1) </span><span class="cov8" title="1">{
-                return "-INF"
-        }</span>
-        <span class="cov8" title="1">return fmt.Sprintf("%.*G", 14, value)</span>
-}
-
 // zendParseArgAsString attempts to replicate the behavior of the 'zend_parse_arg_impl' function
 // from PHP 5.6, specifically for the case where the 'spec' parameter is "s".
-// It handles conversion of different types to string in a way that aligns with PHP's type juggling rules.
+// It handles conversion of different types to string in a way that aligns with PHP's type juggling rules,
+// calling ConvertToString to manage string, int, float, and bool types, akin to PHP's _convert_to_string.
+//
+// This function returns error if given argument is not one of following:
+// string, int, int8, int16, int32, int64, float32, float64, bool, nil
+// and any type which does not implement interface { toString() string }.
 //
 // Reference :
 //   - https://github.com/php/php-src/blob/php-5.6.40/Zend/zend_API.c#L685-L713
@@ -685,19 +818,8 @@ func zendParseArgAsString(value any) (string, error) <span class="cov8" title="1
         var str string
 
         switch v := value.(type) </span>{
-        case string:<span class="cov8" title="1">
-                str = v</span>
-        case int, int64:<span class="cov8" title="1">
-                str = fmt.Sprintf("%v", v)</span>
-        case float64:<span class="cov8" title="1">
-                str = floatToString(v)</span>
-        case bool:<span class="cov8" title="1">
-                // return "1" for true and an empty string("") for false
-                if v </span><span class="cov8" title="1">{
-                        str = "1"
-                }</span> else<span class="cov8" title="1"> {
-                        str = ""
-                }</span>
+        case string, int, int8, int16, int32, int64, float32, float64, bool:<span class="cov8" title="1">
+                return ConvertToString(value)</span>
         case nil:<span class="cov8" title="1">
                 // TODO: handle check_null
                 str = ""</span>
@@ -708,6 +830,110 @@ func zendParseArgAsString(value any) (string, error) <span class="cov8" title="1
                 return "", fmt.Errorf("unsupported type : %s", reflect.TypeOf(v))</span>
         }
         <span class="cov8" title="1">return str, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file8" style="display: none">package gophplib
+
+import (
+        "database/sql"
+        "fmt"
+        "math"
+        "net"
+        "os"
+        "reflect"
+)
+
+type toStringAble interface {
+        toString() string
+}
+
+type Floats interface {
+        float32 | float64
+}
+
+// floatToString converts a float32 or float64 to a string based on the PHP 5.6 rules.
+//   - Allows up to a maximum of 14 digits, including both integer and decimal places.
+//   - Remove trailing zeros from the fractional part
+//     ex) 123.4000 → "123.4"
+//   - Keep the values as is if the last digit is not 0.
+//     ex) 123.45 → "123.45"
+//   - If the integer part exceeds 14 digits, use exponential notation.
+//     ex) 123456789123456.40 → "1.2345678901234e+14"
+//   - If the total number of digits exceeds 14, truncate the decimal places.
+//     ex) 123.45678901234 → "123.4567890123"
+//
+// NOTE : Converting float32 to float64 may lead to precision loss, hence using float64
+// is recommended for higher accuracy.
+// Reference :
+//   - https://github.com/php/php-src/blob/php-5.6.40/Zend/zend_operators.c#L627-L633
+func floatToString[T Floats](value T) string <span class="cov8" title="1">{
+        f64 := float64(value)
+
+        if math.IsNaN(f64) </span><span class="cov8" title="1">{
+                return "NAN"
+        }</span>
+        <span class="cov8" title="1">if math.IsInf(f64, 1) </span><span class="cov8" title="1">{
+                return "INF"
+        }</span>
+        <span class="cov8" title="1">if math.IsInf(f64, -1) </span><span class="cov8" title="1">{
+                return "-INF"
+        }</span>
+        <span class="cov8" title="1">return fmt.Sprintf("%.*G", 14, f64)</span>
+}
+
+// ConvertToString attempts to convert the given value to string, emulating PHP 5.6'S _convert_to_string behavior.
+// Unlike PHP, which has built-in support for managing resource IDs for types like files and database connections,
+// Go does not inherently manage resource IDs. Due to this language difference, this function uses the values' pointer
+// address as the pseudo resource ID for identifiable resource types.
+//
+// This function returns error if given argument is not one of following:
+// string, int, int8, int16, int32, int64, float32, float64, bool, nil, *os.File, *net.Conn, and *sql.DB,
+// array, slice, map and any type which does not implement interface { toString() string }.
+//
+// Reference:
+//   - _convert_to_string implementation:
+//     https://github.com/php/php-src/blob/php-5.6.40/Zend/zend_operators.c#L593-L661
+//   - convert_object_to_type implementation:
+//     https://github.com/php/php-src/blob/php-5.6.40/Zend/zend_operators.c#L333-L357
+func ConvertToString(value any) (string, error) <span class="cov8" title="1">{
+        if value == nil </span><span class="cov8" title="1">{
+                return "", nil
+        }</span>
+
+        // handle basic and composite types dynamically
+        <span class="cov8" title="1">switch v := value.(type) </span>{
+        case string:<span class="cov8" title="1">
+                return v, nil</span>
+        case bool:<span class="cov8" title="1">
+                if v </span><span class="cov8" title="1">{
+                        return "1", nil
+                }</span> else<span class="cov8" title="1"> {
+                        return "", nil
+                }</span>
+        case int, int8, int16, int32, int64:<span class="cov8" title="1">
+                return fmt.Sprintf("%d", v), nil</span>
+        case float32:<span class="cov8" title="1">
+                return floatToString(v), nil</span>
+        case float64:<span class="cov8" title="1">
+                return floatToString(v), nil</span>
+        // check for special types such as a pointer of file, network, database resources
+        case *os.File, *net.Conn, *sql.DB:<span class="cov8" title="1">
+                // using a resource's address as the resource ID
+                return fmt.Sprintf("Resource id %p", v), nil</span>
+        }
+        // use reflection to handle array, slice, map types
+        <span class="cov8" title="1">t := reflect.ValueOf(value).Kind()
+        if t == reflect.Array || t == reflect.Slice || t == reflect.Map </span><span class="cov8" title="1">{
+                return "Array", nil
+        }</span>
+        <span class="cov8" title="1">if t == reflect.Struct </span><span class="cov8" title="1">{
+                if result, ok := value.(toStringAble); ok </span><span class="cov8" title="1">{
+                        return result.toString(), nil
+                }</span>
+        }
+        // return an error for unsupported types.
+        <span class="cov8" title="1">return "", fmt.Errorf("unsupported type : %T", value)</span>
 }
 </pre>
 		
